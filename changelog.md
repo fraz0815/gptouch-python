@@ -1,3 +1,10 @@
+## [Unreleased] - 2026-12-25
+
+### Changed
+- **Removed the driver hot-reload (unbind/rebind) mechanism:** on some hardware the rebind could leave the touchscreen unresponsive. The script now only reloads the udev rules and asks for a reboot, which is the reliable way to apply the new calibration matrix (libinput reads it when the device is added).
+- **Extension:** no longer passes `--skip-reboot`, so the reboot prompt is shown in the terminal window opened from the panel menu.
+
+
 ## [Unreleased] - 2026-10-23
 
 ### Added

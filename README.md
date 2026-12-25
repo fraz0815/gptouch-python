@@ -17,7 +17,7 @@ The script is strictly intended for use under **Wayland** (GNOME 48 or newer).
 - **`libinput`** (for Wayland input management and calibration)
 - **`udevadm`** (part of `systemd` / `udev`)
 - User must be in the **`input` group** (see Installation)
-- `sudo` permissions for writing udev rules and reloading the driver
+- `sudo` permissions for writing udev rules and reloading the udev rules
 - A supported terminal emulator for the GNOME Extension: `ptyxis`, `kgx` (GNOME Console), `gnome-terminal`, or `xdg-terminal-exec`
 
 ---
@@ -71,24 +71,22 @@ You can use flags to skip prompts, making it suitable for mapping to keyboard sh
 | Flag | Meaning |
 | :--- | :--- |
 | `-o`, `--orientation` | `1` Landscape, `2` Portrait (right side up), `3` Portrait (left side up), `4` Inverted |
-| `--skip-reboot` | Do not offer to reboot if the hot-reload of the touch driver failed |
+| `--skip-reboot` | Do not offer to reboot after the calibration has been written |
 | `--skip-gdm` | Do not ask about the login screen |
 
 Example for a keyboard shortcut or a script: `python3 gptouch.py -o 2 --skip-gdm --skip-reboot`
 
 **Run it as your normal user, not with `sudo`.** `gdctl` talks to your running
 Mutter session over D-Bus, which is not available in a root environment; the
-script calls `sudo` itself only for writing the udev rule and rebinding the
-driver.
+script calls `sudo` itself only for writing the udev rule and reloading the
+udev rules.
 
 ### How it Works
 
 1. **Detection:** Identifies the active logical monitor and its current scale via `gdctl show`, and locates the touchscreen device node via `libinput list-devices`.
 2. **Rotation:** Uses `gdctl set --persistent --transform ...` to rotate the visual display while preserving your current display scaling.
 3. **Calibration:** Calculates the matching `LIBINPUT_CALIBRATION_MATRIX` and writes a persistent rule to `/etc/udev/rules.d/99-touchscreen-orientation.rules`.
-4. **Hot-Reload:**
-   - Reloads udev rules (`udevadm control --reload-rules`).
-   - Temporarily unbinds and rebinds the touchscreen kernel driver in `sysfs` to apply the new calibration matrix immediately without rebooting.
+4. **Apply:** Reloads the udev rules (`udevadm control --reload-rules`). The new calibration matrix is picked up when the touch device is added, so the script then asks whether to reboot now to make it active.
 5. **GDM Sync:** Checks if `~/.config/monitors.xml` exists and optionally copies it to the system-wide GDM configuration path (`/etc/xdg/monitors.xml` on GNOME 49+, or `/var/lib/gdm/.config/` / `/var/lib/gdm3/.config/` on GNOME 48).
 
 ### The Calibration Matrix It Writes
@@ -144,8 +142,8 @@ on every run.
 - **Touch still offset after rotating** — the matrix did not reach the device.
   Check it with `udevadm info -a -n /dev/input/eventX | grep -i calib`, and
   confirm the name in the rule matches the device name exactly.
-- **Touchscreen unresponsive after the hot-reload** — the unbind/rebind did not
-  come back. Replug the device or reboot; the display transform is unaffected.
+- **Touchscreen unresponsive after rotating** — reboot to re-add the device
+  with the new calibration matrix; the display transform is unaffected.
 
 ## Limitations
 

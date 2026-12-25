@@ -4,7 +4,6 @@ import os
 import sys
 import shutil
 import argparse
-import time
 from typing import Optional, Tuple
 
 # Erzwinge englische Ausgaben fuer zuverlaessiges Regex-Parsing
@@ -124,71 +123,6 @@ def get_gnome_major_version() -> int:
         pass
     return 0
 
-def force_device_rebind(device_node: str) -> bool:
-    """
-    Forces a driver unbind/bind for the specific device to reload udev properties instantly.
-    This simulates a physical unplug/replug.
-    """
-    print(f"[INFO] Attempting to restart driver for {device_node}...")
-
-    try:
-        sys_rel_path = subprocess.check_output(
-            ["udevadm", "info", "-q", "path", "-n", device_node],
-            env=SUBPROCESS_ENV,
-            text=True
-        ).strip()
-
-        sys_full_path = f"/sys{sys_rel_path}"
-
-        candidate_path = sys_full_path
-        driver_real_path = None
-        device_id = None
-
-        for _ in range(5):
-            driver_link = os.path.join(candidate_path, "driver")
-            if os.path.exists(driver_link):
-                driver_real_path = os.path.realpath(driver_link)
-                device_id = os.path.basename(candidate_path)
-                break
-            candidate_path = os.path.dirname(candidate_path)
-
-        if not driver_real_path or not device_id:
-            print("[WARN] Could not find driver path in sysfs. Falling back to udev trigger.")
-            subprocess.run(["sudo", "udevadm", "trigger", "--action=change", device_node], check=True)
-            return True
-
-        print(f"       Target Hardware Device: {device_id}")
-        print(f"       Driver Path: {driver_real_path}")
-
-        bind_path = os.path.join(driver_real_path, "bind")
-        unbind_path = os.path.join(driver_real_path, "unbind")
-
-        # Sauberes Schreiben via stdin ohne shell=True
-        subprocess.run(
-            ["sudo", "tee", unbind_path],
-            input=device_id,
-            text=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        time.sleep(1.0)
-        subprocess.run(
-            ["sudo", "tee", bind_path],
-            input=device_id,
-            text=True,
-            check=True,
-            stdout=subprocess.DEVNULL
-        )
-
-        print("[OK] Driver successfully restarted. Calibration is active.")
-        return True
-
-    except Exception as e:
-        print(f"[ERROR] Failed to rebind driver: {e}")
-        print("        Running fallback trigger...")
-        subprocess.run(["sudo", "udevadm", "trigger", "--action=change", "--subsystem-match=input"])
-        return False
-
 def apply_gdm_configuration():
     """Detects GDM path and offers to copy monitors.xml for the login screen."""
     print("\n--- GDM LOGIN SCREEN CONFIGURATION ---")
@@ -241,7 +175,7 @@ def apply_gdm_configuration():
 def main():
     parser = argparse.ArgumentParser(description="Touchscreen Rotation & Calibration for GNOME/Wayland")
     parser.add_argument("-o", "--orientation", type=int, choices=[1, 2, 3, 4], help="1:Normal, 2:Right, 3:Left, 4:Inverted")
-    parser.add_argument("--skip-reboot", action="store_true", help="Skip the reboot prompt")
+    parser.add_argument("--skip-reboot", action="store_true", help="Skip the reboot prompt after applying the calibration")
     parser.add_argument("--skip-gdm", action="store_true", help="Skip GDM configuration prompt")
     args = parser.parse_args()
 
@@ -311,18 +245,18 @@ def main():
         print("[ERROR] Failed to write udev rule. Sudo failed.")
         return
 
-    # 3. Apply Changes Forcefully
-    print("[INFO] Reloading configuration...")
+    # 3. Reload udev rules (the new matrix is applied when the device is re-added)
+    print("[INFO] Reloading udev rules...")
     subprocess.run(["sudo", "udevadm", "control", "--reload-rules"], check=True)
-
-    success = force_device_rebind(touch_node)
 
     # 4. GDM Configuration
     if not args.skip_gdm:
         apply_gdm_configuration()
 
-    if not success and not args.skip_reboot:
-        print("\n[WARN] Hot-reload failed. A reboot is required.")
+    # 5. Reboot prompt
+    if not args.skip_reboot:
+        print("\n[INFO] libinput reads the calibration matrix when the touch device is added.")
+        print("       A reboot is the reliable way to apply the new calibration.")
         if input("Reboot now? (y/n): ").lower().strip() == 'y':
             subprocess.run(["sudo", "reboot"])
 

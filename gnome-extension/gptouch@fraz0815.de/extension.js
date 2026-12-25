@@ -37,12 +37,12 @@ class GpTouchMenu extends PanelMenu.Button {
 
     _rotate(orientationValue) {
         try {
+            // Kein --skip-reboot: Das Script fragt am Ende selbst, ob neu gestartet werden soll
             const pythonArgs = [
                 'python3',
                 this._scriptPath,
                 '-o',
                 String(orientationValue),
-                '--skip-reboot',
             ];
 
             let argv = null;
